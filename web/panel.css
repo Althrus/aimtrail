@@ -38,6 +38,7 @@ nav a.cur { color: var(--accent); background: var(--soft); box-shadow: inset 0 0
 .tmode button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tmode button:hover { color: var(--text); background: var(--raise); }
 .tmode button[aria-pressed="true"] { color: var(--accent); background: var(--soft); box-shadow: inset 0 0 0 1px var(--line2); }
+.lang-sw button { width: auto; padding: 0 9px; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
 @media (max-width: 900px) { nav { order: 5; width: 100%; margin-left: 0; } }
 
 /* ---- tata letak ---- */
@@ -49,6 +50,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; pa
 /* Stage: tetap gelap di kedua mode (seperti layar game); ukuran asli 1920x1080 lalu diskalakan */
 .preview { position: relative; width: 100%; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow);
            background-color: #0b1220; background-image: linear-gradient(#263243 1px, transparent 1px), linear-gradient(90deg, #263243 1px, transparent 1px); background-size: 20px 20px; }
+.preview[data-bg="white"] { background-color: #f1f5f9; background-image: none; }
+.preview[data-bg="black"] { background-color: #000; background-image: none; }
+.preview[data-bg="game"] { background-image: linear-gradient(135deg, #1b2a1f, #3b2f22 55%, #20283b); background-size: auto; }
 #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; touch-action: none; cursor: crosshair; }
 #stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .live { position: absolute; right: 12px; top: 10px; display: flex; align-items: center; gap: 7px; color: #94a6c1; font-size: 12px; pointer-events: none; }
@@ -70,6 +74,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 15px 18px; box-shadow: var(--shadow); }
 .card h2 { margin: 0 0 9px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.card .bar { margin-top: 8px; }
+.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+.chips + .note { margin-top: 10px; }
 .url { display: flex; gap: 8px; }
 .url input { flex: 1; font-family: var(--mono); font-size: 13px; min-width: 0; }
 .card ol { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }

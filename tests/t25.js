@@ -1,4 +1,5 @@
-const D = require('/home/claude/aimtrail/web/dir.js');
+const path = require('path');
+const D = require(path.resolve(__dirname, '..', 'web', 'dir.js'));
 const ok = (n, c, x = '') => console.log(c ? '  OK  ' : '  GAGAL', n, x);
 const near = (a, b, t) => Math.abs(a - b) <= t;
 const run = (m, cmPerSec, ms, dir = [1, 0], dt = 16) => { const cnt = cmPerSec / 2.54 * m.c.dpi * dt / 1000; for (let t = 0; t < ms; t += dt) { m.feed(cnt * dir[0], cnt * dir[1]); m.step(dt); } };

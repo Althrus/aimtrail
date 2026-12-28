@@ -22,6 +22,9 @@ const DEFAULTS = {
   rainbowSpeed: 3, rainbowSpread: 120, speedRef: 3,
   // glow
   glow: true, glowMatch: false, glowColor: '#0ea5e9', glowWidth: 22, glowOpacity: 0.22, glowBlur: 6,
+  // efek inti & partikel
+  core: false, coreColor: '#ffffff', coreRatio: 0.35,
+  sparks: false, sparkSize: 2.5, sparkLife: 380,
   // kepala
   showHead: true, headColor: '#e0f2fe', headSize: 6, headFade: 250,
   showRing: true, ringColor: '#38bdf8', ringSize: 14, ringWidth: 1.5, ringOpacity: 0.7, ringPulse: true,
@@ -62,7 +65,9 @@ const PRESETS = {
   'Ungu Plasma': { colorHead: '#f0abfc', colorTail: '#7c3aed', glowColor: '#a855f7', headColor: '#faf5ff',
     ringColor: '#c084fc', glowWidth: 30, glowBlur: 10, life: 1100 },
   'Putih Minimal': { colorMode: 'solid', colorHead: '#ffffff', glow: false, showRing: false, ripple: false,
-    headSize: 3.5, headColor: '#ffffff', headWidth: 3, tailWidth: 1, life: 700, releaseLife: 400 }
+    headSize: 3.5, headColor: '#ffffff', headWidth: 3, tailWidth: 1, life: 700, releaseLife: 400 },
+  'Cyber Sparks': { colorHead: '#38bdf8', colorTail: '#a855f7', glowColor: '#38bdf8', headColor: '#ffffff',
+    ringColor: '#38bdf8', core: true, sparks: true, sparkSize: 2.8, headWidth: 7, tailWidth: 2, life: 950 }
 };
 
 const SCHEMA = [
@@ -114,7 +119,13 @@ const SCHEMA = [
     { k: 'glowColor', l: 'Warna glow', t: 'color' },
     { k: 'glowWidth', l: 'Lebar glow', t: 'range', min: 0, max: 80, step: 1, u: ' px' },
     { k: 'glowOpacity', l: 'Kekuatan glow', t: 'range', min: 0, max: 1, step: 0.01, p: 1 },
-    { k: 'glowBlur', l: 'Blur glow', t: 'range', min: 0, max: 40, step: 1, u: ' px' }
+    { k: 'glowBlur', l: 'Blur glow', t: 'range', min: 0, max: 40, step: 1, u: ' px' },
+    { k: 'core', l: 'Inti neon terang di tengah ekor', t: 'check' },
+    { k: 'coreColor', l: 'Warna inti neon', t: 'color' },
+    { k: 'coreRatio', l: 'Tebal inti neon', t: 'range', min: 0.15, max: 0.7, step: 0.05, p: 1 },
+    { k: 'sparks', l: 'Partikel percikan saat klik / flick cepat', t: 'check' },
+    { k: 'sparkSize', l: 'Ukuran partikel', t: 'range', min: 1, max: 8, step: 0.5, u: ' px' },
+    { k: 'sparkLife', l: 'Durasi partikel', t: 'range', min: 120, max: 1000, step: 20, u: ' ms' }
   ] },
   { g: 'Titik kepala', items: [
     { k: 'showHead', l: 'Tampilkan titik kepala', t: 'check' },
@@ -232,7 +243,7 @@ class AimTrail {
     this.gctx = glow ? glow.getContext('2d') : null;
     this.cfg = Object.assign({}, DEFAULTS);
     this.W = main.width; this.H = main.height; this.dpr = 1;
-    this.strokes = []; this.ripples = []; this.cur = null;
+    this.strokes = []; this.ripples = []; this.sparks = []; this.cur = null;
     this.mask = 0; this.lastDown = false; this.toggled = false;
     this.hx = 0; this.hy = 0; this.cam = { x: 0, y: 0 }; this.vel = 0;
     this.init = false; this.last = 0; this.idle = false;
@@ -273,7 +284,7 @@ class AimTrail {
   }
 
   clear() {
-    this.strokes.length = 0; this.ripples.length = 0; this.cur = null; this.toggled = false; this.idle = false;
+    this.strokes.length = 0; this.ripples.length = 0; this.sparks.length = 0; this.cur = null; this.toggled = false; this.idle = false;
     this._syncAlways(performance.now());
   }
 
@@ -312,7 +323,17 @@ class AimTrail {
     const s = { pts: [{ x: this.hx, y: this.hy, t: now, v: 0 }], endT: 0, hx: this.hx, hy: this.hy };
     this.cur = s; this.strokes.push(s); this.vel = 0;
     if (c.ripple && !quiet) this.ripples.push({ x: this.hx, y: this.hy, t: now });
+    if (c.sparks && !quiet) this._spawnSparks(this.hx, this.hy, 8, 0.28, now);
     this.idle = false;
+  }
+
+  _spawnSparks(x, y, count, speed, now) {
+    const c = this.cfg, col = this._color(c, 0, this.vel, now);
+    for (let i = 0; i < count; i++) {
+      if (this.sparks.length >= 160) this.sparks.shift();
+      const a = Math.random() * 6.2832, sp = speed * (0.4 + Math.random() * 0.9);
+      this.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: now, col });
+    }
   }
 
   _end(now) {
@@ -339,6 +360,7 @@ class AimTrail {
     if (Math.hypot(nx - last.x, ny - last.y) >= c.minDist) {
       s.pts.push({ x: nx, y: ny, t: now, v: this.vel });
       if (s.pts.length > c.maxPoints) s.pts.shift();
+      if (c.sparks && this.vel > c.speedRef * 0.55 && Math.random() < 0.45) this._spawnSparks(nx, ny, 2, 0.22, now);
     }
     this.idle = false;
   }
@@ -355,8 +377,8 @@ class AimTrail {
     this._cull(now);
     this._draw(now);
     const c = this.cfg;
-    if (!this.cur) { if (!this.strokes.length && !this.ripples.length && !c.idleDot) this.idle = true; }
-    else if (this._still(now) && this.cur.pts.length <= 1 && this.strokes.length <= 1 && !this.ripples.length) this.idle = true;
+    if (!this.cur) { if (!this.strokes.length && !this.ripples.length && !this.sparks.length && !c.idleDot) this.idle = true; }
+    else if (this._still(now) && this.cur.pts.length <= 1 && this.strokes.length <= 1 && !this.ripples.length && !this.sparks.length) this.idle = true;
   }
 
   _still(now) { return this.always && now - this.lastMove > this.cfg.life + 60; }   // mouse diam: berhenti menggambar
@@ -386,6 +408,7 @@ class AimTrail {
       if (s.endT && ((c.releaseLife > 0 && now - s.endT >= c.releaseLife) || lastAge >= c.life)) this.strokes.splice(i, 1);
     }
     for (let i = this.ripples.length - 1; i >= 0; i--) if (now - this.ripples[i].t >= c.rippleLife) this.ripples.splice(i, 1);
+    for (let i = this.sparks.length - 1; i >= 0; i--) if (now - this.sparks[i].t >= c.sparkLife) this.sparks.splice(i, 1);
   }
 
   _draw(now) {
@@ -439,6 +462,7 @@ class AimTrail {
         c.glowOpacity, match ? null : hex2rgb(c.glowColor));
     }
     strokeChunks(this.ctx, P, ch, c.smoothing, k => Math.max(k.w, 0.1), 1, null);
+    if (c.core) strokeChunks(this.ctx, P, ch, c.smoothing, k => Math.max(k.w * c.coreRatio, 0.1), 0.9, hex2rgb(c.coreColor));
     if (!s.endT) {   // ujung bulat di kepala
       const k = ch[ch.length - 1], e = P[n - 1];
       this.ctx.fillStyle = rgba(k.col, k.al);
@@ -454,6 +478,12 @@ class AimTrail {
       ctx.lineWidth = Math.max(c.ringWidth * ui * (1 - t * 0.6), 0.3);
       ctx.strokeStyle = rgba(hex2rgb(c.ringColor), 0.85 * (1 - t));
       ctx.stroke();
+    }
+    for (const sp of this.sparks) {
+      const age = now - sp.t, f = clamp(age / c.sparkLife, 0, 1);
+      const px = sp.x + sp.vx * age * ui, py = sp.y + sp.vy * age * ui;
+      ctx.beginPath(); ctx.arc(px, py, Math.max(c.sparkSize * ui * (1 - f * 0.7), 0.5), 0, 6.2832);
+      ctx.fillStyle = rgba(sp.col, (1 - f) * 0.95); ctx.fill();
     }
     if (c.idleDot && !this.cur) {   // titik diam di titik pusat
       const x = this.cam.x + this.W * c.originX, y = this.cam.y + this.H * c.originY, a = c.idleOpacity;
@@ -533,6 +563,10 @@ function connect(o) {
       if (m && m.t === 'hello' && m.build) {   // file diperbarui di server -> muat ulang halaman lama
         if (root.__aimBuild && root.__aimBuild !== m.build) { location.reload(); return; }
         root.__aimBuild = m.build;
+      }
+      if (o.role === 'overlay' && m && typeof document !== 'undefined') {
+        if (m.t === 'hide') { document.documentElement.style.visibility = m.on ? 'hidden' : ''; return; }
+        if (m.t === 'hello' && 'hidden' in m) document.documentElement.style.visibility = m.hidden ? 'hidden' : '';
       }
       o.onMessage(m);
     };

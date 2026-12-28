@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AimTrail — Recoil Visualizer</title>
+<link rel="stylesheet" href="panel.css">
+<script src="ui.js"></script>
+<style>
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AimTrail</h1>
+  <nav id="nav"></nav>
+  <span class="pill" id="status"><i></i><span>Menunggu server…</span></span>
+</header>
+<script src="nav.js"></script>
+<main>
+  <section class="left">
+    <div class="preview" id="pv" data-bg="grid"><div id="stage"></div></div>
+    <p class="hint" id="hint">Tahan klik kiri dan tarik mouse untuk merekam pola recoil. Seret di preview untuk memindahkan posisi.</p>
+    <div class="bar">
+      <button class="primary" id="demo">Putar demo</button>
+      <button id="clear">Bersihkan</button>
+      <select id="pvbg" aria-label="Latar preview">
+        <option value="grid">Latar: grid</option><option value="game">Latar: mirip game</option>
+        <option value="white">Latar: terang</option><option value="black">Latar: hitam</option>
+      </select>
+    </div>
+    <div class="card">
+      <h2>URL untuk OBS (Browser Source terpisah)</h2>
+      <div class="url"><input type="text" id="obsurl" readonly><button id="copy">Salin</button></div>
+    </div>
+    <div class="card">
+      <h2>Anti-putus untuk OBS (disarankan)</h2>
+      <p class="note" style="margin-top:0">Di Browser Source OBS centang <b>Local file</b>, lalu pilih file di bawah. Overlay tetap tersambung walau OBS dibuka sebelum AimTrail.</p>
+      <div class="url"><input type="text" id="obsfile" readonly><button id="copyfile">Salin lokasi</button></div>
+    </div>
+    <div class="card"><h2>Cara membaca</h2>
+      <p class="note" style="margin-top:0">Setiap kali tombol pemicu ditahan, titik dimulai dari pusat silang dan menggambar pola tarikan recoil secara real-time. Garis redup menampilkan bayangan spray sebelumnya untuk perbandingan konsistensi.</p></div>
+  </section>
+  <section class="right" id="controls"></section>
+</main>
+<footer class="credit">Created by <b>Andromache</b> · TikTok <a href="https://www.tiktok.com/@andromache.4k" target="_blank" rel="noopener">@andromache.4k</a> · <a href="/manual.html">Panduan</a> · v<span id="ver">-</span></footer>
+<script src="trail.js"></script>
+<script src="theme.js"></script>
+<script src="anim.js"></script>
+<script src="keys.js"></script>
+<script src="wm.js"></script>
+<script src="recoil.js"></script>
+<script>
+const $ = id => document.getElementById(id), K = AimKeys;
+let connected = false, source = '';
+const SW = 1920, SH = 1080; let scale = 1;
+const view = new AimRecoil.RecoilView($('stage'), { editable: true }), wm = AimWM.mount($('stage'));
+function layout() {
+  scale = $('pv').clientWidth / SW;
+  const st = $('stage'); st.style.width = SW + 'px'; st.style.height = SH + 'px'; st.style.transform = `scale(${scale})`;
+  $('pv').style.height = (SH * scale) + 'px';
+  view.place();
+}
+new ResizeObserver(layout).observe($('pv')); layout();
+$('pvbg').onchange = e => { $('pv').dataset.bg = e.target.value; };
+function status() {
+  $('status').classList.toggle('on', connected);
+  $('status').lastElementChild.textContent = connected ? 'Terhubung · ' + (source === 'rawinput' ? 'perangkat asli' : 'mode simulasi') : 'Menunggu server…';
+}
+$('obsurl').value = location.origin + '/recoil.html';
+AimUI.bindCopy('obsurl', 'copy');
+AimUI.bindCopy('obsfile', 'copyfile');
+AimUI.initStatus('recoil');
+
+let cfgs = {}; const theme = () => AimTheme.merge(cfgs.tconfig);
+let timer; const push = () => { clearTimeout(timer); timer = setTimeout(() => net.send({ t: 'rconfig', config: view.cfg }), 150); };
+const controls = K.buildControls($('controls'), AimRecoil.SCHEMA, () => view.cfg, (k, v) => {
+  view.setConfig(Object.assign({}, view.cfg, { [k]: v })); wm.apply(view.cfg); push();
+});
+function apply(c) { view.setConfig(c || {}); controls.sync(); wm.apply(view.cfg); }
+AimUI.bindDragPos($('stage'), () => view, () => scale, () => controls.sync(), () => push());
+$('clear').onclick = () => view.clear();
+
+const net = AimTrail.connect({
+  sub: 'recoil',
+  onStatus(ok) { connected = ok; status(); },
+  onMessage(m) {
+    if (Array.isArray(m)) return view.feed(m, performance.now());
+    if (m.t === 'hello') { source = m.src; status(); cfgs = { tconfig: m.tconfig }; view.setTheme(theme()); apply(m.rconfig); view.buttons(m.mask || 0, performance.now()); }
+    else if (m.t === 'rconfig') apply(m.config);
+    else if (m.t === 'tconfig') { cfgs.tconfig = m.config; view.setTheme(theme()); }
+  }
+});
+
+let demoT;
+$('demo').onclick = () => {
+  clearInterval(demoT); let n = 0; const t0 = performance.now();
+  view.buttons(1, t0);
+  demoT = setInterval(() => {
+    const now = performance.now(), t = n++ * 0.016;
+    const dx = t < 0.35 ? -2 : t < 0.85 ? 8 * Math.sin(t * 9) : -9 * Math.cos(t * 7);
+    const dy = t < 0.55 ? 11 : 4 * Math.exp(-(t - 0.55));
+    view.move(dx, dy, now);
+    if (t > 1.35) { clearInterval(demoT); view.buttons(0, now); }
+  }, 16);
+};
+setTimeout(() => $('demo').click(), 600); status();
+</script>
+</body>
+</html>

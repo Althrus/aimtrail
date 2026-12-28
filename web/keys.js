@@ -23,7 +23,7 @@ const FONTS = {
   serif: 'Georgia,"Times New Roman",serif'
 };
 
-const K = (id, x, y, w, h) => ({ id, x, y, w: w || defaultW(id), h: h || 1 });
+const K = (id, x, y, w, h, color) => { const o = { id, x, y, w: w || defaultW(id), h: h || 1 }; if (color) o.color = color; return o; };
 const FPS_KEYS = () => [
   K('1', 1, 0), K('2', 2, 0), K('3', 3, 0), K('4', 4, 0),
   K('TAB', 0, 1), K('Q', 1.5, 1), K('W', 2.5, 1), K('E', 3.5, 1), K('R', 4.5, 1),
@@ -31,8 +31,32 @@ const FPS_KEYS = () => [
   K('SHIFT', 0, 3), K('Z', 2.25, 3), K('C', 3.25, 3), K('V', 4.25, 3),
   K('CTRL', 0, 4), K('ALT', 1.5, 4), K('SPACE', 3, 4)
 ];
+const VAL_KEYS = () => [
+  K('1', 1, 0), K('2', 2, 0), K('3', 3, 0), K('4', 4, 0),
+  K('TAB', 0, 1), K('Q', 1.5, 1, 1, 1, '#ff4655'), K('W', 2.5, 1), K('E', 3.5, 1, 1, 1, '#ff4655'), K('R', 4.5, 1),
+  K('A', 1.75, 2), K('S', 2.75, 2), K('D', 3.75, 2), K('F', 4.75, 2),
+  K('SHIFT', 0, 3), K('X', 2.25, 3, 1, 1, '#fbbf24'), K('C', 3.25, 3, 1, 1, '#ff4655'), K('V', 4.25, 3),
+  K('CTRL', 0, 4), K('SPACE', 1.75, 4)
+];
+const CS2_KEYS = () => [
+  K('1', 1, 0), K('2', 2, 0), K('3', 3, 0), K('4', 4, 0, 1, 1, '#fbbf24'), K('5', 5, 0, 1, 1, '#f87171'),
+  K('TAB', 0, 1), K('Q', 1.5, 1), K('W', 2.5, 1), K('E', 3.5, 1), K('R', 4.5, 1),
+  K('A', 1.75, 2), K('S', 2.75, 2), K('D', 3.75, 2), K('F', 4.75, 2), K('G', 5.75, 2),
+  K('SHIFT', 0, 3), K('B', 2.25, 3),
+  K('CTRL', 0, 4), K('SPACE', 1.75, 4)
+];
+const APEX_KEYS = () => [
+  K('1', 1, 0), K('2', 2, 0), K('3', 3, 0), K('4', 4, 0, 1, 1, '#4ade80'),
+  K('TAB', 0, 1), K('Q', 1.5, 1, 1, 1, '#38bdf8'), K('W', 2.5, 1), K('E', 3.5, 1), K('R', 4.5, 1),
+  K('A', 1.75, 2), K('S', 2.75, 2), K('D', 3.75, 2), K('F', 4.75, 2), K('G', 5.75, 2),
+  K('SHIFT', 0, 3), K('Z', 2.25, 3, 1, 1, '#fbbf24'), K('C', 3.25, 3), K('H', 4.25, 3),
+  K('CTRL', 0, 4), K('SPACE', 1.75, 4)
+];
 const LAYOUTS = {
   'FPS lengkap (21 tombol + mouse)': { keys: FPS_KEYS(), mouseShow: true, mouseX: 8.6, mouseY: 0 },
+  'Valorant (skill + mouse)': { keys: VAL_KEYS(), mouseShow: true, mouseX: 7.4, mouseY: 0 },
+  'CS2 (granat + mouse)': { keys: CS2_KEYS(), mouseShow: true, mouseX: 7.4, mouseY: 0 },
+  'Apex Legends (tactical + mouse)': { keys: APEX_KEYS(), mouseShow: true, mouseX: 7.4, mouseY: 0 },
   'WASD minimal + mouse': {
     keys: [K('W', 1, 0), K('A', 0, 1), K('S', 1, 1), K('D', 2, 1), K('SHIFT', 0, 2, 1.5), K('CTRL', 1.5, 2, 1.5), K('SPACE', 0, 3, 3)],
     mouseShow: true, mouseX: 4.1, mouseY: 0 },
@@ -253,6 +277,11 @@ class KeysView {
       const label = k.label != null && k.label !== '' ? k.label : KEYDEFS[k.id].label;
       if (c.showLabels) { d.textContent = label; if (String(label).length > 3) d.classList.add('kv-long'); }
       d.style.cssText += `left:${k.x * u}px;top:${k.y * u}px;width:${k.w * u - c.gap}px;height:${k.h * u - c.gap}px`;
+      if (k.color) {
+        d.style.setProperty('--pbg', k.color);
+        d.style.setProperty('--glow', k.color);
+        d.style.setProperty('--glowsoft', rgba(k.color, 0.28));
+      }
       this.inner.appendChild(d); this.keyEls.push({ el: d, vk: KEYDEFS[k.id].vk, id: k.id }); this._bind(d, k.id);
     }
     this.mouseEls = [];

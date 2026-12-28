@@ -5,9 +5,9 @@
 const TRIG = { left: 1, right: 2, middle: 4, x1: 8, x2: 16 };
 
 const DEFAULTS = {
-  showSpeed: true, showCps: true, showHold: true, showStability: true,
+  showSpeed: true, showCps: true, showHold: true, showStability: true, showHz: true,
   speedUnit: 'cms', dpi: 800, speedMaxCm: 80, decimals: 1,
-  trigger: 'left', cpsWindow: 1, cpsMax: 10, holdMax: 1500,
+  trigger: 'left', cpsWindow: 1, cpsMax: 10, holdMax: 1500, hzMax: 1000,
   stabilityMode: 'hold', stabilityWindow: 1,
   layout: 'row', cardWidth: 190, scale: 1, posX: 50, posY: 6, bars: true, spark: true,
   autoHide: false, autoHideSec: 4,
@@ -28,6 +28,14 @@ class Metrics {
     this.holdStart = 0; this.holdEv = []; this.holds = []; this.holdLast = null; this.holdPeak = 0;
     this.stabLast = null; this.stabEma = null;
     this.speedEma = 0; this.hist = []; this.cpsHist = []; this.lastAct = now || 0;
+    this.hz = 0; this.hzPeak = 0; this.hzAt = 0;
+  }
+
+  polling(v, now) {
+    const hz = Math.max(0, Math.round(v || 0));
+    this.hz = hz;
+    if (hz > this.hzPeak) this.hzPeak = hz;
+    this.hzAt = now || 0;
   }
 
   move(dx, dy, now) {
@@ -101,11 +109,13 @@ class Metrics {
     if (c.stabilityMode === 'always') stab = Metrics.stability(this.ev, now - c.stabilityWindow * 1000);
     else stab = this.btn ? Metrics.stability(this.holdEv, now - c.stabilityWindow * 1000) : this.stabLast;
     if (stab != null) { this.stabEma = this.stabEma == null ? stab : this.stabEma + (stab - this.stabEma) * 0.35; }
+    const hz = this.hz > 0 && now - this.hzAt > 1200 ? 0 : this.hz;
     return {
       speed: this.speedEma, speedPeak, speedUnit: c.speedUnit === 'cms' ? 'cm/s' : 'cnt/s',
       cps, cpsPeak, clicks: this.total,
       holdCur, holdLast: this.holdLast, holdAvg, holding: this.btn,
       stability: stab == null ? null : Math.round(this.stabEma), spark: this.hist,
+      hz, hzPeak: this.hzPeak,
       active: this.btn || now - this.lastAct < 800
     };
   }
@@ -123,7 +133,8 @@ const SCHEMA = [
     { k: 'showSpeed', l: 'Kecepatan mouse', t: 'check' },
     { k: 'showCps', l: 'Klik per detik (CPS)', t: 'check' },
     { k: 'showHold', l: 'Durasi tahan klik', t: 'check' },
-    { k: 'showStability', l: 'Stabilitas bidikan', t: 'check' }] },
+    { k: 'showStability', l: 'Stabilitas bidikan', t: 'check' },
+    { k: 'showHz', l: 'Polling rate mouse (Hz)', t: 'check' }] },
   { g: 'Pengukuran', items: [
     { k: 'trigger', l: 'Tombol yang dihitung', t: 'select', o: { left: 'Klik kiri', right: 'Klik kanan', middle: 'Klik tengah', x1: 'Mouse 4', x2: 'Mouse 5' } },
     { k: 'speedUnit', l: 'Satuan kecepatan', t: 'select', o: { cms: 'cm/dtk (butuh DPI)', counts: 'hitungan/dtk (mentah)' } },
@@ -133,6 +144,7 @@ const SCHEMA = [
     { k: 'cpsWindow', l: 'Jendela hitung CPS', t: 'range', min: 0.5, max: 3, step: 0.5, u: ' dtk' },
     { k: 'cpsMax', l: 'CPS penuh pada bar', t: 'range', min: 4, max: 20, step: 1, u: '' },
     { k: 'holdMax', l: 'Durasi tahan penuh pada bar', t: 'range', min: 300, max: 5000, step: 100, u: ' ms' },
+    { k: 'hzMax', l: 'Polling rate penuh pada bar', t: 'range', min: 250, max: 8000, step: 250, u: ' Hz' },
     { k: 'stabilityMode', l: 'Stabilitas dihitung', t: 'select', o: { hold: 'Saat menahan klik (menembak)', always: 'Selalu (jendela bergulir)' } },
     { k: 'stabilityWindow', l: 'Jendela stabilitas', t: 'range', min: 0.5, max: 3, step: 0.5, u: ' dtk' }] },
   { g: 'Tampilan', items: [
@@ -204,20 +216,23 @@ class MetricsView {
     for (const e of list) if (e.t === 'm') total += e.d || 0;
     let t = now - Math.min(total, 60);
     for (const e of list) {
-      if (e.t === 'm') { t += e.d || 0; this.m.move(e.dx, e.dy, t); } else if (e.t === 'b') this.m.buttons(e.b, t);
+      if (e.t === 'm') { t += e.d || 0; this.m.move(e.dx, e.dy, t); }
+      else if (e.t === 'b') this.m.buttons(e.b, t);
+      else if (e.t === 'hz') this.m.polling(e.v, now);
     }
     if (list.length) this._wake();
   }
   _wake() { if (this.anim && this._started && !this.opts.editable && this.anim.visible === false) { this.anim.show(this.theme); this._visible = true; } }
   move(dx, dy, d, now) { this.m.move(dx, dy, now); this._wake(); }
   buttons(mask, now) { this.m.buttons(mask, now); this._wake(); }
+  polling(v, now) { this.m.polling(v, now); }
 
   build() {
     const c = this.cfg;
     this.rootEl.innerHTML = ''; this.cards = {}; this.txt.clear();
     const board = this.board = mk('div', 'm-board' + (c.layout === 'column' ? ' col' : c.layout === 'grid' ? ' grid' : ''));
     if (root.AimTheme) root.AimTheme.applyVars(board, this.theme);
-    const defs = [['speed', 'showSpeed', 'Kecepatan'], ['cps', 'showCps', 'CPS'], ['hold', 'showHold', 'Tahan klik'], ['stab', 'showStability', 'Stabilitas']];
+    const defs = [['speed', 'showSpeed', 'Kecepatan'], ['cps', 'showCps', 'CPS'], ['hold', 'showHold', 'Tahan klik'], ['stab', 'showStability', 'Stabilitas'], ['hz', 'showHz', 'Polling Rate']];
     for (const [k, flag, label] of defs) {
       if (!c[flag]) continue;
       const card = mk('div', 'm-card');
@@ -286,6 +301,12 @@ class MetricsView {
       this._set('stab', 's1', v == null ? '' : v >= 80 ? 'stabil' : v >= 55 ? 'cukup' : 'goyang');
       this._set('stab', 'sub', c.stabilityMode === 'hold' ? (s.holding ? 'saat menembak' : 'tembakan terakhir') : 'gerak 1 dtk terakhir');
       if (C.stab.bar) { C.stab.bar.style.width = (v || 0) + '%'; C.stab.bar.className = v == null || v >= 80 ? '' : v >= 55 ? 'mid' : 'low'; }
+    }
+    if (C.hz) {
+      this._set('hz', 'b', String(s.hz || 0)); this._set('hz', 'i', 'Hz');
+      this._set('hz', 's1', 'maks ' + (s.hzPeak || 0));
+      this._set('hz', 'sub', s.hz > 0 ? 'paket mouse/dtk' : 'mouse diam');
+      if (C.hz.bar) C.hz.bar.style.width = Math.min(100, (s.hz || 0) / c.hzMax * 100) + '%';
     }
     if (this.anim && this._started && !this.opts.editable) {
       const idle = c.autoHide && !s.active && now - this.m.lastAct > c.autoHideSec * 1000;

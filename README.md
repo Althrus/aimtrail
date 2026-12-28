@@ -1,6 +1,6 @@
 # AimTrail — overlay jejak mouse + tombol keyboard/mouse untuk live stream
 
-> **Created by Andromache** · TikTok [@andromache.4k](https://www.tiktok.com/@andromache.4k) · v1.7.0
+> **Created by Andromache** · TikTok [@andromache.4k](https://www.tiktok.com/@andromache.4k) · v1.8.0
 
 **Baru membuka? Baca panduan singkatnya:** `web/Panduan-AimTrail.pdf`, atau di aplikasi: menu tray → *Buka panduan* (`http://localhost:8765/manual.html`).
 
@@ -28,7 +28,7 @@ Tidak perlu memasang Python. Cukup jalankan **`AimTrail.exe`**: ikon muncul di s
 2. **GitHub Actions:** unggah proyek ini ke repositori GitHub, lalu jalankan workflow *Build AimTrail.exe*
    (tab Actions) atau buat tag `v1.4.0`; file `.exe` jadi artifact / lampiran Release otomatis
 3. **Installer (opsional):** setelah `build.bat`, buka `installer.iss` dengan [Inno Setup](https://jrsoftware.org/isinfo.php)
-   → Compile → `AimTrail-Setup-1.7.0.exe` (ada pilihan ikon desktop dan jalan otomatis)
+   → Compile → `AimTrail-Setup-1.8.0.exe` (ada pilihan ikon desktop dan jalan otomatis)
 
 **Penyimpanan:** versi `.exe` menyimpan pengaturan di `%APPDATA%\AimTrail` (`config.json`, `keys.json`,
 `settings.json`, `aimtrail.log`), jadi tetap aman saat `.exe` diganti dengan versi baru. Untuk memindahkan
@@ -74,18 +74,20 @@ Kedua overlay menampilkan watermark kecil **"Created by Andromache | TikTok @and
 *Watermark* pada panel. Jika dua overlay dipakai bersamaan, watermark otomatis hanya tampil di satu overlay (tidak ganda).
 Kredit juga ada di panel, menu Tentang, properti `.exe`, installer, dan manual.
 
-## Lima overlay
+## Enam overlay + All-in-One
 
 | Overlay | URL Browser Source | Panel pengaturan |
 |---|---|---|
 | Ekor gerakan mouse | `http://localhost:8765/overlay.html` | `/panel.html` |
 | Tombol keyboard + mouse | `http://localhost:8765/keys.html` | `/keys-panel.html` |
-| Metrik live | `http://localhost:8765/metrics.html` | `/metrics-panel.html` |
+| Metrik live (+ Polling Rate Hz) | `http://localhost:8765/metrics.html` | `/metrics-panel.html` |
 | Controller (gamepad) | `http://localhost:8765/pad.html` | `/pad-panel.html` |
 | Arah gerak mouse | `http://localhost:8765/dir.html` | `/dir-panel.html` |
+| Recoil / Spray Pattern | `http://localhost:8765/recoil.html` | `/recoil-panel.html` |
+| **Semua overlay (All-in-One)** | `http://localhost:8765/all.html` (`?only=trail,keys,...`) | `/tema.html` |
 
-Masing-masing Browser Source terpisah, jadi bebas diletakkan dan diubah ukurannya sendiri-sendiri. Halaman **Tema** (`/tema.html`)
-mengatur warna, huruf, bentuk, dan animasi untuk semuanya sekaligus.
+Masing-masing Browser Source bisa dipakai terpisah **atau sekaligus** lewat `/all.html` (`AimTrail-Semua.html`). Halaman **Tema** (`/tema.html`)
+mengatur warna, huruf, bentuk, animasi, **pintasan global**, **deteksi game aktif (auto-hide saat alt-tab)**, *Panic Hide*, serta **backup/restore semua pengaturan** dalam 1 file JSON. Header panel juga mendukung tombol ganti bahasa **ID / EN** dan mode **Terang / Gelap**.
 
 ## Demo
 
@@ -167,21 +169,25 @@ pengaturan, jadi pakai hanya di jaringan yang kamu percaya.
 - **Ekor**: lama bertahan, waktu hilang setelah klik dilepas, kurva fade, tebal pangkal-ujung,
   kehalusan lengkungan
 - **Warna**: gradasi, satu warna, pelangi berputar, atau berdasarkan kecepatan gerakan
-- **Glow**, **titik kepala**, **cincin berdenyut**, **gelombang saat klik**
+- **Glow**, **inti neon terang (Neon Core)**, **partikel percikan (Sparks)** saat klik/flick cepat, **titik kepala**, **cincin berdenyut**, **gelombang saat klik**
 - **Latar** opsional (transparan / grid / solid) untuk pengujian
 - **Garis tepi overlay** opsional: warna, tebal, gaya (solid/putus-putus/titik/ganda), sudut membulat, jarak dari tepi layar, dan glow
-- **8 preset**, ekspor/impor JSON untuk dibagikan
+- **9 preset** (termasuk *Cyber Sparks*), ekspor/impor JSON, dan **Kode Share Preset** (`AT1-...`) untuk copy-paste cepat
 
 Panel punya area preview: tahan klik kiri dan gerakkan mouse di sana untuk mencoba,
 atau tekan **Putar demo**.
 
 ## Metrik live
 
-Empat kartu: **kecepatan mouse** (cm/dtk dengan DPI-mu atau hitungan mentah, plus grafik mini 5 detik), **klik per detik (CPS)** dengan puncak dan total,
-**durasi tahan klik** (sekarang, terakhir, rata-rata 10 terakhir), dan **stabilitas bidikan**: seberapa lurus dan halus gerakan mouse
-(jarak bersih dibagi panjang lintasan per jendela 1 detik, dihitung per kotak waktu 40 ms). 100% = halus; makin rendah = makin bolak-balik.
-Ini indikator kasar, bukan skor resmi. Bisa dihitung hanya saat menahan klik (menembak) atau selalu. Susunan baris/kolom/kotak, bar, grafik,
-tombol yang dihitung, sembunyi otomatis, dan tombol **Reset sesi** ada di panel Metrik.
+Lima kartu: **kecepatan mouse** (cm/dtk dengan DPI-mu atau hitungan mentah, plus grafik mini 5 detik), **klik per detik (CPS)** dengan puncak dan total,
+**durasi tahan klik** (sekarang, terakhir, rata-rata 10 terakhir), **stabilitas bidikan** (jarak bersih dibagi panjang lintasan per jendela 1 detik, 40 ms bin),
+dan **Polling Rate mouse (Hz)** secara real-time langsung dari paket Raw Input Windows (dengan puncak Hz dan bar hingga 8000 Hz).
+Posisi overlay bisa langsung diseret (*drag & drop*) di area preview.
+
+## Recoil / Spray Pattern Visualizer
+
+Merekam dan menggambar pola tarikan recoil setiap kali tombol pemicu ditahan (1 spray), dimulai dari pusat silang dengan sumbu bantu, titik peluru berkala,
+bayangan (*ghost*) spray sebelumnya untuk membandingkan konsistensi, serta ringkasan durasi, tarikan Y, dan sebaran X. Posisi bisa langsung diseret di preview.
 
 ## Arah gerak mouse
 
@@ -213,12 +219,12 @@ plus gambar mouse: klik kiri, kanan, tengah, scroll (panah naik/turun), dan tomb
 
 Di `/keys-panel.html`:
 
-- **Seret tombol di preview** untuk memindahkannya (ada snap); klik tombol untuk mengubah teks, posisi, dan ukurannya, atau menghapusnya
+- **Seret tombol di preview** untuk memindahkannya (ada snap); klik tombol untuk mengubah teks, posisi, ukuran, dan **warna khusus per-tombol**, atau menghapusnya
 - **Tambah tombol** lain (A–Z, 0–9, F1–F12, panah, ESC, ENTER, CAPS, WIN, dll.)
-- **4 preset layout** (FPS lengkap, WASD minimal, hanya mouse, hanya keyboard) dan **7 preset gaya**
+- **7 preset layout** (FPS lengkap, **Valorant**, **CS2**, **Apex Legends**, WASD minimal, hanya mouse, hanya keyboard) dan **7 preset gaya**
 - **Gaya**: Neon / Flat / Keycap 3D / Kaca, animasi tekan, kecepatan menyala & memudar, jenis huruf, semua warna, glow
 - **Latar papan** opsional, skala & posisi seluruh papan, **sembunyi otomatis** saat tidak dipakai
-- Ekspor/impor JSON; pengaturan tersimpan di `keys.json`
+- Ekspor/impor JSON & **Kode Share Preset** (`AK1-...`); pengaturan tersimpan di `keys.json`
 
 **Privasi:** server hanya meneruskan tombol yang *ada di layout kamu*. Ketikan lain (password, chat, dll.)
 tidak pernah dikirim ke overlay, dan server tidak menyimpan atau mencatat riwayat tombol.
@@ -296,10 +302,14 @@ config.json        pengaturan ekor (dibuat otomatis)
 keys.json          pengaturan keyboard & mouse (dibuat otomatis)
 ```
 
-### Protokol WebSocket (`/ws`), bila ingin membuat overlay sendiri
+### Protokol WebSocket (`/ws`) & REST API (Stream Deck / Automasi)
 
-- `GET /api/always?on=1|0|toggle` → nyalakan/matikan mode selalu aktif (cocok untuk Stream Deck / hotkey)
-- `GET /api/status` → versi, sumber input, jumlah klien (untuk diagnosa)
+- `GET /api/always?on=1|0|toggle` → nyalakan/matikan mode selalu aktif
+- `GET /api/hide?on=1|0|toggle` → sembunyikan/tampilkan semua overlay seketika (*Panic Hide*)
+- `GET /api/metrics/reset` → reset sesi metrik
+- `GET /api/backup` / `POST /api/restore` → cadangkan / pulihkan semua pengaturan dalam 1 file JSON
+- `GET /api/status` → versi, sumber input, jumlah klien, status *Panic Hide*, game aktif, dan lokasi file OBS
+- **Pintasan Global** (dapat dikustomisasi di halaman Tema): `Ctrl+Alt+T` (selalu aktif), `Ctrl+Alt+H` (*Panic Hide*), `Ctrl+Alt+R` (reset metrik)
 - koneksi: `/ws?sub=trail|keys` (tanpa `sub` = semua event)
 - server → klien: `{"t":"hello","config":{…},"kconfig":{…},"src":"rawinput","build":"…","keys":[vk…],"mask":n}`,
   `{"t":"config"|"kconfig","config":{…}}`, dan array event:

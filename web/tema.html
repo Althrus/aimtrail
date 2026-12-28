@@ -9,11 +9,6 @@
 <style>
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #stage .layer, #stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-  .preview[data-bg="white"] { background-color: #f1f5f9; background-image: none; }
-  .preview[data-bg="black"] { background-color: #000; background-image: none; }
-  .preview[data-bg="game"] { background-image: linear-gradient(135deg, #1b2a1f, #3b2f22 55%, #20283b); background-size: auto; }
-  .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
-  .card .bar { margin-top: 8px; }
   .chk { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
   .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
 </style>
@@ -34,10 +29,17 @@
     <p class="hint">Pratinjau memperlihatkan semua overlay sekaligus dengan tema yang sama. Ubah di kanan, hasilnya langsung terlihat.</p>
     <div class="bar">
       <button class="primary" id="anim">Putar animasi masuk/keluar</button>
+      <button class="toggle" id="hideall" aria-pressed="false" title="Sembunyikan semua overlay di OBS seketika (Ctrl+Alt+H)">Sembunyikan semua: mati</button>
       <select id="pvbg" aria-label="Latar preview">
         <option value="game">Latar: mirip game</option><option value="grid">Latar: grid</option>
         <option value="white">Latar: terang</option><option value="black">Latar: hitam</option>
       </select>
+    </div>
+    <div class="card">
+      <h2>Overlay All-in-One (1 Browser Source untuk semua)</h2>
+      <p class="note" style="margin-top:0">Pakai satu Browser Source saja untuk menampilkan semua overlay sekaligus. Bisa disaring lewat query, mis. <code>?only=trail,keys,metrics</code>.</p>
+      <div class="url"><input type="text" id="allurl" readonly><button id="copyall">Salin URL</button></div>
+      <div class="url" style="margin-top:8px"><input type="text" id="obsfile" readonly><button id="copyfile">Salin file OBS</button></div>
     </div>
     <div class="card">
       <h2>Overlay lama ikut tema</h2>
@@ -47,9 +49,22 @@
     </div>
     <div class="card"><h2>Preset tema</h2><div class="chips" id="presets"></div></div>
     <div class="card">
-      <h2>Simpan &amp; muat</h2>
-      <div class="bar"><button id="export">Ekspor JSON</button><button id="import">Impor JSON</button><button id="reset">Kembalikan default</button>
+      <h2>Simpan &amp; muat tema</h2>
+      <div class="bar"><button id="export">Ekspor JSON</button><button id="import">Impor JSON</button>
+        <button id="copycode">Salin kode</button><button id="pastecode">Tempel kode</button>
+        <button id="reset">Kembalikan default</button>
         <input type="file" id="file" accept="application/json" hidden></div>
+    </div>
+    <div class="card">
+      <h2>Daftar game aktif (Auto-Hide Desktop)</h2>
+      <p class="note" style="margin-top:0">Pisahkan dengan koma (nama file .exe game). Saat opsi <b>Sembunyikan overlay otomatis saat alt-tab</b> aktif, overlay hanya tampil ketika salah satu game ini sedang fokus.</p>
+      <div class="url" style="margin-top:8px"><input type="text" id="gameapps" placeholder="valorant,cs2,r5apex,..."></div>
+    </div>
+    <div class="card">
+      <h2>Backup semua pengaturan</h2>
+      <p class="note" style="margin-top:0">Cadangkan atau pulihkan seluruh pengaturan AimTrail (ekor mouse, keyboard, metrik, controller, arah gerak, dan tema) dalam 1 file JSON. Pintasan global: <b>Ctrl+Alt+T</b> (selalu aktif), <b>Ctrl+Alt+H</b> (sembunyikan semua), <b>Ctrl+Alt+R</b> (reset metrik).</p>
+      <div class="bar"><button id="backup">Unduh backup</button><button id="restore">Pulihkan backup</button>
+        <input type="file" id="rfile" accept="application/json" hidden></div>
     </div>
   </section>
   <section class="right" id="controls"></section>
@@ -90,7 +105,7 @@ $('pvbg').onchange = e => { $('pv').dataset.bg = e.target.value; };
 /* ---- kontrol + kirim ke server ---- */
 let timer; const push = () => { clearTimeout(timer); timer = setTimeout(() => net.send({ t: 'tconfig', config: theme }), 150); };
 const controls = K.buildControls($('controls'), AimTheme.SCHEMA, () => theme, (k, v) => { theme[k] = v; applyTheme(); push(); });
-const colorBase = Object.fromEntries(Object.entries(AimTheme.DEFAULT).filter(([k]) => !/^anim|^ease/.test(k)));
+const colorBase = Object.fromEntries(Object.entries(AimTheme.DEFAULT).filter(([k]) => !/^anim|^ease|^hk|^hotkeys|^autoHide|^gameApps/.test(k)));
 $('presets').innerHTML = Object.keys(AimTheme.PRESETS).map(n => `<button data-p="${n}">${n}</button>`).join('');
 $('presets').onclick = e => { const n = e.target.dataset.p; if (!n) return; Object.assign(theme, colorBase, AimTheme.PRESETS[n]); controls.sync(); applyTheme(); push(); };
 $('reset').onclick = () => { theme = AimTheme.merge({}); controls.sync(); applyTheme(); push(); };
@@ -102,6 +117,21 @@ $('file').onchange = async e => {
     Object.assign(theme, clean); controls.sync(); applyTheme(); push(); } catch (_) { alert('File tidak valid.'); }
   e.target.value = '';
 };
+AimUI.bindShare('copycode', 'pastecode', 'TH1', AimTheme.DEFAULT, () => theme, clean => { Object.assign(theme, clean); controls.sync(); applyTheme(); push(); });
+$('backup').onclick = () => { location.href = '/api/backup'; };
+$('restore').onclick = () => $('rfile').click();
+$('rfile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const res = await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await f.text() });
+    const d = await res.json();
+    if (!res.ok) alert(d.error || 'Gagal memulihkan backup.');
+    else alert('Berhasil memulihkan ' + (d.restored || []).length + ' kelompok pengaturan.');
+  } catch (_) { alert('File backup tidak valid.'); }
+  e.target.value = '';
+};
+const syncHide = on => { $('hideall').setAttribute('aria-pressed', !!on); $('hideall').textContent = 'Sembunyikan semua: ' + (on ? 'NYALA' : 'mati'); };
+$('hideall').onclick = () => fetch('/api/hide?on=toggle').then(r => r.json()).then(d => syncHide(d.hidden)).catch(() => {});
 let animLock = false;   // selama pratinjau animasi, data demo dijeda agar overlay tidak langsung muncul lagi
 $('anim').onclick = () => {
   animLock = true;
@@ -112,15 +142,19 @@ function useToggle(id, name) {
   $(id).onchange = e => { const c = Object.assign({}, cfgs[name], { useTheme: e.target.checked }); cfgs[name] = c; net.send({ t: name, config: c }); };
 }
 useToggle('useTrail', 'config'); useToggle('useKeys', 'kconfig');
-const syncUse = () => { $('useTrail').checked = !!(cfgs.config || {}).useTheme; $('useKeys').checked = !!(cfgs.kconfig || {}).useTheme; };
+const syncGames = () => { const el = $('gameapps'); if (el && document.activeElement !== el) el.value = theme.gameApps || ''; };
+$('gameapps').addEventListener('input', e => { theme.gameApps = e.target.value; push(); });
+syncGames();
 
+const syncUse = () => { $('useTrail').checked = !!(cfgs.config || {}).useTheme; $('useKeys').checked = !!(cfgs.kconfig || {}).useTheme; };
 const net = AimTrail.connect({
   sub: 'cfg',
   onStatus(ok) { connected = ok; $('status').classList.toggle('on', ok); $('status').lastElementChild.textContent = ok ? 'Terhubung' : 'Menunggu server…'; },
   onMessage(m) {
-    if (m.t === 'hello') { cfgs = { config: m.config || {}, kconfig: m.kconfig || {} }; theme = AimTheme.merge(m.tconfig); controls.sync(); applyTheme(); syncUse(); }
-    else if (m.t === 'tconfig') { theme = AimTheme.merge(m.config); controls.sync(); applyTheme(); }
+    if (m.t === 'hello') { cfgs = { config: m.config || {}, kconfig: m.kconfig || {} }; theme = AimTheme.merge(m.tconfig); controls.sync(); syncGames(); applyTheme(); syncUse(); syncHide(m.hidden); }
+    else if (m.t === 'tconfig') { theme = AimTheme.merge(m.config); controls.sync(); syncGames(); applyTheme(); }
     else if (m.t === 'config' || m.t === 'kconfig') { cfgs[m.t] = m.config; syncUse(); }
+    else if (m.t === 'hide') syncHide(m.on);
   }
 });
 
@@ -143,7 +177,10 @@ setInterval(() => {
 }, 16);
 setInterval(() => { if (!animLock) metrics.tick(performance.now()); }, 100);
 (function loop() { trail.frame(performance.now()); requestAnimationFrame(loop); })();
-fetch('/api/status').then(r => r.json()).then(s => { $('ver').textContent = s.version; }).catch(() => {});
+$('allurl').value = location.origin + '/all.html';
+AimUI.bindCopy('allurl', 'copyall');
+AimUI.bindCopy('obsfile', 'copyfile');
+AimUI.initStatus('all');
 </script>
 </body>
 </html>

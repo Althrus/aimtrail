@@ -25,7 +25,7 @@ import updater
 APP = "AimTrail"
 FROZEN = getattr(sys, "frozen", False)
 IS_WIN = sys.platform == "win32"
-DEFAULTS = {"port": 8765, "lan": False, "rate": 250,
+DEFAULTS = {"port": 8765, "lan": False, "rate": 250, "hotkeys": True,
             "update_repo": updater.DEFAULT_REPO, "auto_check": True, "auto_download": False}
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -173,7 +173,7 @@ def set_autostart(on):
 
 def copy_text(text):
     if IS_WIN:
-        subprocess.run(["clip"], input=text.encode("ascii", "ignore"), creationflags=0x08000000, check=False,
+        subprocess.run(["clip"], input=text.encode("mbcs", "replace"), creationflags=0x08000000, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -204,7 +204,7 @@ class TrayApp:
         return f"http://{S.lan_ip() if lan else 'localhost'}:{self.s['port']}/{page}"
 
     def start_server(self):
-        srv = S.Server(self.host, self.s["port"], self.s["rate"], self.src)
+        srv = S.Server(self.host, self.s["port"], self.s["rate"], self.src, self.s.get("hotkeys", True))
         if srv.start():
             self.srv = srv
             return True
@@ -245,11 +245,13 @@ class TrayApp:
                 I("Metrik live", lambda i=None, it=None: webbrowser.open(self.url("metrics-panel.html"))),
                 I("Controller", lambda i=None, it=None: webbrowser.open(self.url("pad-panel.html"))),
                 I("Arah gerak", lambda i=None, it=None: webbrowser.open(self.url("dir-panel.html"))),
+                I("Recoil", lambda i=None, it=None: webbrowser.open(self.url("recoil-panel.html"))),
                 I("Tema & animasi", lambda i=None, it=None: webbrowser.open(self.url("tema.html"))),
             )),
             I("Buka panduan (manual)", self.open_manual),
             M.SEPARATOR,
-            I("Ekor mouse selalu aktif (tanpa klik)", self.toggle_always, checked=lambda i: self.always_on()),
+            I("Ekor mouse selalu aktif (Ctrl+Alt+T)", self.toggle_always, checked=lambda i: self.always_on()),
+            I("Sembunyikan semua overlay (Ctrl+Alt+H)", self.toggle_hide, checked=lambda i: self.is_hidden()),
             M.SEPARATOR,
             I("Salin URL overlay ekor mouse", self.copy_trail),
             I("Salin URL overlay keyboard + mouse", self.copy_keys),
@@ -259,6 +261,8 @@ class TrayApp:
                 I("Salin lokasi file: metrik", self.copy_file_metrics),
                 I("Salin lokasi file: controller", self.copy_file_pad),
                 I("Salin lokasi file: arah gerak", self.copy_file_dir),
+                I("Salin lokasi file: recoil", self.copy_file_recoil),
+                I("Salin lokasi file: semua overlay (All-in-One)", self.copy_file_all),
                 I("Buka folder file OBS", self.open_obs_folder),
             )),
             M.SEPARATOR,
@@ -429,6 +433,16 @@ class TrayApp:
         copy_text(p)
         self.notify(f"Lokasi file disalin. Di OBS centang Local file lalu tempel: {p}")
 
+    def copy_file_all(self, icon=None, item=None):
+        p = self._obs_file(5)
+        copy_text(p)
+        self.notify(f"Lokasi file disalin. Di OBS centang Local file lalu tempel: {p}")
+
+    def copy_file_recoil(self, icon=None, item=None):
+        p = self._obs_file(6)
+        copy_text(p)
+        self.notify(f"Lokasi file disalin. Di OBS centang Local file lalu tempel: {p}")
+
     def open_obs_folder(self, icon=None, item=None):
         self._obs_file(0)
         if IS_WIN:
@@ -436,6 +450,20 @@ class TrayApp:
 
     def always_on(self):
         return bool(self.srv and self.srv.get_config().get("alwaysOn"))
+
+    def is_hidden(self):
+        return bool(self.srv and self.srv.is_hidden())
+
+    def toggle_hide(self, icon=None, item=None):
+        if not self.srv:
+            return
+        try:
+            on = not self.is_hidden()
+            self.srv.set_hidden(on)
+            self.notify("Semua overlay: " + ("DISEMBUNYIKAN" if on else "ditampilkan"))
+        except Exception as e:  # noqa
+            print("Gagal mengubah Panic Hide:", repr(e))
+        self.refresh()
 
     def toggle_always(self, icon=None, item=None):
         if not self.srv:

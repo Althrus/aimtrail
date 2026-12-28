@@ -27,7 +27,7 @@ from aiohttp import web, WSMsgType
 
 import updater
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 CREDIT = "Created by Andromache | TikTok @andromache.4k"
 BASE = Path(__file__).resolve().parent
 # file web: di dalam paket PyInstaller (_MEIPASS) bila dibekukan, selain itu di samping server.py
@@ -51,10 +51,76 @@ def cfg_path(name):
 # Hanya tombol yang ditampilkan di overlay yang diteruskan (bukan keylogger). Default = 21 tombol FPS.
 DEFAULT_WATCH = {0x31, 0x32, 0x33, 0x34, 0x51, 0x57, 0x41, 0x53, 0x44, 0x45, 0x43, 0x5A,
                  0x10, 0x09, 0x52, 0x46, 0x56, 0x47, 0x11, 0x12, 0x20}
-SUBS = {"keys": {"k", "b", "w"}, "trail": {"m", "b"}, "metrics": {"m", "b"}, "pad": {"p", "pc"}, "dir": {"m"}, "cfg": set()}
+SUBS = {"keys": {"k", "b", "w"}, "trail": {"m", "b"}, "metrics": {"m", "b", "hz"}, "pad": {"p", "pc"}, "dir": {"m"}, "recoil": {"m", "b"}, "cfg": set()}
 # jenis event yang dikirim per halaman ("cfg": hanya pengaturan)
 # Semua kelompok pengaturan yang disimpan server dan disiarkan ke seluruh klien
-CFG_FILES = {"config": "config.json", "kconfig": "keys.json", "mconfig": "metrics.json", "pconfig": "pad.json", "dconfig": "direction.json", "tconfig": "theme.json"}
+CFG_FILES = {"config": "config.json", "kconfig": "keys.json", "mconfig": "metrics.json", "pconfig": "pad.json", "dconfig": "direction.json", "rconfig": "recoil.json", "tconfig": "theme.json"}
+# Pintasan global bawaan (Ctrl+Alt+<VK>) -> aksi server
+DEFAULT_HOTKEYS = {0x54: "always", 0x48: "hide", 0x52: "reset_metrics"}  # T, H, R
+DEFAULT_GAMES = "valorant,cs2,r5apex,overwatch,pubg,fortnite,cod,rainbowsix"
+
+
+def key_to_vk(name):
+    """Ubah nama tombol ('T', 'F9', dst.) menjadi kode VK Windows; None jika tidak valid."""
+    s = str(name or "").strip().upper()
+    if len(s) == 1 and ("A" <= s <= "Z" or "0" <= s <= "9"):
+        return ord(s)
+    if s.startswith("F") and s[1:].isdigit() and 1 <= int(s[1:]) <= 12:
+        return 0x6F + int(s[1:])
+    return None
+
+
+def hotkeys_from(tcfg):
+    """Bangun peta {vk: action} dari pengaturan tema (tconfig)."""
+    if not isinstance(tcfg, dict):
+        return dict(DEFAULT_HOTKEYS)
+    if tcfg.get("hotkeysOn") is False:
+        return {}
+    out = {}
+    for k, act, df in (("hkAlways", "always", "T"), ("hkHide", "hide", "H"), ("hkReset", "reset_metrics", "R")):
+        vk = key_to_vk(tcfg.get(k) or df)
+        if vk:
+            out[vk] = act
+    return out
+
+
+def active_process_name():
+    """Nama file .exe jendela aktif Windows (huruf kecil), atau '' di non-Windows / gagal."""
+    if not IS_WIN:
+        return ""
+    try:
+        import ctypes
+        from ctypes import wintypes as wt
+        u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+        hwnd = u32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        pid = wt.DWORD()
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        h = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            sz = wt.DWORD(len(buf))
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                return Path(buf.value).name.lower()
+        finally:
+            k32.CloseHandle(h)
+    except Exception:  # noqa
+        pass
+    return ""
+
+
+def is_game_app(proc, games_csv):
+    """True jika nama proses cocok dengan salah satu pola game di daftar koma."""
+    p = (proc or "").lower()
+    if not p:
+        return False
+    tokens = [x.strip().lower() for x in str(games_csv or DEFAULT_GAMES).split(",") if x.strip()]
+    return any(tok in p for tok in tokens)
 
 
 class Hub:
@@ -72,6 +138,23 @@ class Hub:
         self._idle = False
         self._wake = None
         self.pads = {}                  # slot -> status terakhir controller (XInput)
+        self._m_cnt = 0                 # jumlah paket mouse mentah untuk hitung polling rate (Hz)
+        self._m_t0 = 0.0
+        self.hz = 0
+        self._hotkey_cb = None
+        self.hotkeys = dict(DEFAULT_HOTKEYS)
+
+    def set_hotkeys(self, mapping):
+        with self.lock:
+            self.hotkeys = dict(mapping)
+
+    def set_hotkey_cb(self, cb):
+        self._hotkey_cb = cb
+
+    def trigger_hotkey(self, action):
+        cb = self._hotkey_cb
+        if cb:
+            cb(action)
 
     # --- mode hemat: loop pengirim tidur saat tak ada input, dibangunkan oleh input pertama
     def set_wake(self, cb):
@@ -95,6 +178,7 @@ class Hub:
         with self.lock:
             self.dx += dx
             self.dy += dy
+            self._m_cnt += 1
             self._poke()
 
     def _flush_move(self, now):  # lock sudah dipegang
@@ -102,6 +186,18 @@ class Hub:
             d = round(min((now - self.last) * 1000.0, 50.0), 2)
             self.events.append({"t": "m", "dx": self.dx, "dy": self.dy, "d": d})
             self.dx = self.dy = 0
+        if self._m_cnt:
+            if not self._m_t0:
+                self._m_t0 = now
+            elif now - self._m_t0 >= 0.25:
+                self.hz = round(self._m_cnt / (now - self._m_t0))
+                self.events.append({"t": "hz", "v": self.hz})
+                self._m_cnt = 0
+                self._m_t0 = now
+        elif self.hz and now - self._m_t0 >= 0.5:
+            self.hz = 0
+            self._m_t0 = 0.0
+            self.events.append({"t": "hz", "v": 0})
         self.last = now
 
     def set_mask(self, mask):
@@ -268,7 +364,13 @@ class RawMouse(threading.Thread):
                             if kflags & 1:
                                 phys.discard(pk)
                             else:
+                                fresh = pk not in phys
                                 phys.add(pk)
+                                hk = hub.hotkeys
+                                if fresh and vk in hk:
+                                    vks = {q[0] for q in phys}
+                                    if 0x11 in vks and 0x12 in vks:   # Ctrl + Alt + tombol
+                                        hub.trigger_hotkey(hk[vk])
                             hub.key(vk, any(q[0] == vk for q in phys))
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
@@ -459,7 +561,7 @@ async def broadcast(app, text, skip=None):
 
 def peers(app):
     """Jumlah overlay (Browser Source) yang terhubung, per jenis. Dipakai agar watermark tidak ganda."""
-    n = {"trail": 0, "keys": 0, "metrics": 0, "pad": 0, "dir": 0}
+    n = {"trail": 0, "keys": 0, "metrics": 0, "pad": 0, "dir": 0, "recoil": 0}
     for sub, role in app["clients"].values():
         if role == "overlay" and sub in n:
             n[sub] += 1
@@ -492,7 +594,7 @@ async def ws_handler(request):
     with hub.lock:
         keys, mask, pads = sorted(hub.keys), hub.mask, {str(k): v for k, v in hub.pads.items()}
     await ws.send_str(json.dumps({"t": "hello", **app["cfgs"], "src": app["src"], "build": build_id(), "keys": keys,
-                                  "mask": mask, "pads": pads, "peers": peers(app)}))
+                                  "mask": mask, "pads": pads, "peers": peers(app), "hidden": app["hidden"]}))
     await announce_peers(app)
     try:
         async for msg in ws:
@@ -510,6 +612,8 @@ async def ws_handler(request):
             app["cfgs"][kind] = cfg
             if kind == "kconfig":
                 hub.set_watch(watch_from(cfg))
+            elif kind == "tconfig":
+                hub.set_hotkeys(hotkeys_from(cfg))
             try:
                 _save(cfg_path(kind), cfg)
             except OSError as e:
@@ -564,13 +668,52 @@ async def flusher(app):
                 pass
 
 
+async def window_watcher(app):
+    """Pantau jendela aktif Windows tiap 1 dtk bila autoHideDesktop aktif (0 pekerjaan jika mati)."""
+    auto_hid = False
+    while True:
+        await asyncio.sleep(1.0)
+        tcfg = app["cfgs"].get("tconfig") or {}
+        if not tcfg.get("autoHideDesktop"):
+            if auto_hid:
+                auto_hid = False
+                await set_hidden(app, False)
+            continue
+        proc = active_process_name()
+        app["activeApp"] = proc
+        in_game = is_game_app(proc, tcfg.get("gameApps"))
+        want_hide = not in_game
+        if want_hide != auto_hid:
+            auto_hid = want_hide
+            await set_hidden(app, want_hide)
+
+
 async def background(app):
-    tasks = [asyncio.create_task(flusher(app))]
+    loop = asyncio.get_running_loop()
+
+    def on_hotkey(action):
+        if not app.get("hotkeys", True):
+            return
+        async def _run():
+            if action == "always":
+                await patch_config(app, {"alwaysOn": not bool(app["cfgs"]["config"].get("alwaysOn"))})
+            elif action == "hide":
+                await set_hidden(app, not app["hidden"])
+            elif action == "reset_metrics":
+                await patch_config(app, {"resetAt": int(time.time() * 1000)}, name="mconfig")
+        try:
+            loop.call_soon_threadsafe(lambda: asyncio.create_task(_run()))
+        except RuntimeError:
+            pass
+
+    app["hub"].set_hotkey_cb(on_hotkey)
+    tasks = [asyncio.create_task(flusher(app)), asyncio.create_task(window_watcher(app))]
     if app["src"] == "simulate":
         tasks.append(asyncio.create_task(simulate(app["hub"])))
         tasks.append(asyncio.create_task(simulate_keys(app["hub"])))
         tasks.append(asyncio.create_task(simulate_pad(app["hub"])))
     yield
+    app["hub"].set_hotkey_cb(None)
     for t in tasks:
         t.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
@@ -608,7 +751,9 @@ LOADERS = [("AimTrail-Ekor-Mouse.html", "overlay.html", "Ekor Mouse"),
            ("AimTrail-Keyboard-Mouse.html", "keys.html", "Keyboard dan Mouse"),
            ("AimTrail-Metrik.html", "metrics.html", "Metrik"),
            ("AimTrail-Controller.html", "pad.html", "Controller"),
-           ("AimTrail-Arah.html", "dir.html", "Arah Gerak")]
+           ("AimTrail-Arah.html", "dir.html", "Arah Gerak"),
+           ("AimTrail-Semua.html", "all.html", "Semua Overlay"),
+           ("AimTrail-Recoil.html", "recoil.html", "Recoil")]
 
 
 def obs_dir():
@@ -682,6 +827,14 @@ async def patch_config(app, patch, name="config"):
     return cfg
 
 
+async def set_hidden(app, on):
+    on = bool(on)
+    if app["hidden"] != on:
+        app["hidden"] = on
+        await broadcast(app, json.dumps({"t": "hide", "on": on}))
+    return on
+
+
 async def api_always(request):
     """/api/always?on=1|0|toggle -> nyalakan/matikan ekor mouse selalu aktif (mis. untuk Stream Deck)."""
     app = request.app
@@ -693,15 +846,69 @@ async def api_always(request):
     return web.json_response({"alwaysOn": new})
 
 
+async def api_hide(request):
+    """/api/hide?on=1|0|toggle -> sembunyikan/tampilkan semua overlay seketika (Panic Hide)."""
+    app = request.app
+    q = request.query.get("on", "toggle").lower()
+    new = (not app["hidden"]) if q == "toggle" else q in ("1", "true", "on", "yes")
+    await set_hidden(app, new)
+    return web.json_response({"hidden": app["hidden"]})
+
+
+async def api_metrics_reset(request):
+    """/api/metrics/reset -> reset sesi metrik (mis. untuk Stream Deck / hotkey)."""
+    ts = int(time.time() * 1000)
+    await patch_config(request.app, {"resetAt": ts}, name="mconfig")
+    return web.json_response({"ok": True, "resetAt": ts})
+
+
+async def api_backup(request):
+    """/api/backup -> unduh semua pengaturan AimTrail dalam 1 file JSON."""
+    payload = {"app": "AimTrail", "version": VERSION, "cfgs": request.app["cfgs"]}
+    return web.Response(text=json.dumps(payload, indent=2, ensure_ascii=False), content_type="application/json",
+                        headers={"Content-Disposition": 'attachment; filename="aimtrail-backup.json"'})
+
+
+async def api_restore(request):
+    """POST /api/restore -> pulihkan semua pengaturan dari JSON backup (same-origin)."""
+    if not same_origin(request):
+        return web.json_response({"error": "origin tidak diizinkan"}, status=403)
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"error": "JSON tidak valid"}, status=400)
+    cfgs = body.get("cfgs") if isinstance(body, dict) else None
+    if not isinstance(cfgs, dict):
+        return web.json_response({"error": "Format backup tidak valid"}, status=400)
+    app, restored = request.app, []
+    for kind in CFG_FILES:
+        if kind in cfgs and isinstance(cfgs[kind], dict):
+            app["cfgs"][kind] = cfgs[kind]
+            if kind == "kconfig":
+                app["hub"].set_watch(watch_from(cfgs[kind]))
+            elif kind == "tconfig":
+                app["hub"].set_hotkeys(hotkeys_from(cfgs[kind]))
+            try:
+                _save(cfg_path(kind), cfgs[kind])
+            except OSError as e:
+                print("Gagal menyimpan pengaturan saat restore:", e)
+            await broadcast(app, json.dumps({"t": kind, "config": cfgs[kind]}))
+            restored.append(kind)
+    return web.json_response({"ok": True, "restored": restored})
+
+
 async def status(request):
     app = request.app
     return web.json_response({"app": "AimTrail", "version": VERSION, "src": app["src"],
                               "clients": len(app["clients"]), "rate": app["rate"], "build": build_id(),
+                              "hidden": app["hidden"], "hotkeys": app.get("hotkeys", True),
+                              "activeApp": app.get("activeApp", ""),
                               "update": updater.public_state(),
-                              "obs": {"dir": str(obs_dir()), "trail": str(obs_dir() / LOADERS[0][0]),
+                              "obs": {"folder": str(obs_dir()), "trail": str(obs_dir() / LOADERS[0][0]),
                                       "keys": str(obs_dir() / LOADERS[1][0]),
                                       "metrics": str(obs_dir() / LOADERS[2][0]), "pad": str(obs_dir() / LOADERS[3][0]),
-                                      "dir": str(obs_dir() / LOADERS[4][0])}})
+                                      "dir": str(obs_dir() / LOADERS[4][0]), "all": str(obs_dir() / LOADERS[5][0]),
+                                      "recoil": str(obs_dir() / LOADERS[6][0])}})
 
 
 def same_origin(request):
@@ -720,15 +927,21 @@ async def api_update_install(request):
     return web.json_response({"ok": True}, status=202)
 
 
-def make_app(src, rate):
+def make_app(src, rate, hotkeys=True):
     app = web.Application(middlewares=[no_cache])
     app["hub"], app["src"], app["rate"] = HUB, src, max(30, min(rate, 1000))
+    app["hidden"], app["hotkeys"] = False, bool(hotkeys)
     app["cfgs"], app["clients"] = {n: _load(cfg_path(n)) for n in CFG_FILES}, {}
     HUB.set_watch(watch_from(app["cfgs"]["kconfig"]))
+    HUB.set_hotkeys(hotkeys_from(app["cfgs"]["tconfig"]))
     app.cleanup_ctx.append(background)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/status", status)
     app.router.add_get("/api/always", api_always)
+    app.router.add_get("/api/hide", api_hide)
+    app.router.add_get("/api/metrics/reset", api_metrics_reset)
+    app.router.add_get("/api/backup", api_backup)
+    app.router.add_post("/api/restore", api_restore)
     app.router.add_post("/api/update/install", api_update_install)
 
     async def index(_):
@@ -742,8 +955,8 @@ def make_app(src, rate):
 class Server:
     """Server web + WebSocket di thread sendiri (bisa dihentikan & dijalankan ulang oleh aplikasi tray)."""
 
-    def __init__(self, host="127.0.0.1", port=8765, rate=250, src="simulate"):
-        self.host, self.port, self.rate, self.src = host, port, rate, src
+    def __init__(self, host="127.0.0.1", port=8765, rate=250, src="simulate", hotkeys=True):
+        self.host, self.port, self.rate, self.src, self.hotkeys = host, port, rate, src, hotkeys
         self.loop = self.thread = self._runner = self.app = None
         self.ready = threading.Event()
         self.error = None
@@ -776,7 +989,7 @@ class Server:
 
     async def _serve(self):
         write_loaders(self.port)
-        self.app = make_app(self.src, self.rate)
+        self.app = make_app(self.src, self.rate, self.hotkeys)
         self._runner = web.AppRunner(self.app, access_log=None)
         await self._runner.setup()
         await web.TCPSite(self._runner, self.host, self.port).start()
@@ -787,6 +1000,13 @@ class Server:
 
     def update_config(self, patch, timeout=3):
         fut = asyncio.run_coroutine_threadsafe(patch_config(self.app, patch), self.loop)
+        return fut.result(timeout)
+
+    def is_hidden(self):
+        return bool(self.app and self.app.get("hidden"))
+
+    def set_hidden(self, on, timeout=3):
+        fut = asyncio.run_coroutine_threadsafe(set_hidden(self.app, on), self.loop)
         return fut.result(timeout)
 
     def stop(self):

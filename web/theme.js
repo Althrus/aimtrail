@@ -10,11 +10,18 @@ const FONTS = {
 };
 const EASES = { smooth: 'cubic-bezier(.22,.61,.36,1)', spring: 'cubic-bezier(.34,1.56,.64,1)', inout: 'cubic-bezier(.65,0,.35,1)', linear: 'linear' };
 
+const HK_OPTS = Object.fromEntries(
+  ['T', 'H', 'R', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'J', 'K', 'L', 'M', 'P', 'Q', 'S', 'U', 'V', 'W', 'X', 'Y', 'Z',
+    'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'].map(k => [k, 'Ctrl + Alt + ' + k])
+);
+
 const DEFAULT = {
   accent: '#38bdf8', accent2: '#0ea5e9', text: '#e0f2fe', muted: '#8aa0b8',
   panel: '#0f1b2e', panelOpacity: 0.78, border: '#263243', onAccent: '#04202e',
   glow: '#38bdf8', glowSize: 16, font: 'ui', radius: 10,
-  animIn: 'slide-up', animOut: 'fade', animMs: 320, ease: 'smooth'
+  animIn: 'slide-up', animOut: 'fade', animMs: 320, ease: 'smooth',
+  hotkeysOn: true, hkAlways: 'T', hkHide: 'H', hkReset: 'R',
+  autoHideDesktop: false, gameApps: 'valorant,cs2,r5apex,overwatch,pubg,fortnite,cod,rainbowsix'
 };
 
 const PRESETS = {
@@ -49,6 +56,13 @@ const SCHEMA = [
     { k: 'animOut', l: 'Animasi keluar', t: 'select', o: { fade: 'Memudar', 'slide-up': 'Naik', 'slide-down': 'Turun', 'slide-left': 'Ke kiri', 'slide-right': 'Ke kanan', scale: 'Mengecil halus', zoom: 'Zoom keluar', none: 'Tanpa animasi' } },
     { k: 'animMs', l: 'Durasi', t: 'range', min: 0, max: 1200, step: 20, u: ' ms' },
     { k: 'ease', l: 'Gaya gerak', t: 'select', o: { smooth: 'Halus', spring: 'Memantul', inout: 'Lambat-cepat-lambat', linear: 'Linear' } }
+  ] },
+  { g: 'Pintasan global & deteksi game', items: [
+    { k: 'hotkeysOn', l: 'Aktifkan pintasan global (Ctrl+Alt+...)', t: 'check' },
+    { k: 'hkAlways', l: 'Pintasan: ekor selalu aktif', t: 'select', o: HK_OPTS },
+    { k: 'hkHide', l: 'Pintasan: sembunyikan semua overlay', t: 'select', o: HK_OPTS },
+    { k: 'hkReset', l: 'Pintasan: reset sesi metrik', t: 'select', o: HK_OPTS },
+    { k: 'autoHideDesktop', l: 'Sembunyikan overlay otomatis saat alt-tab ke desktop', t: 'check' }
   ] }
 ];
 

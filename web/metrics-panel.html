@@ -8,12 +8,6 @@
 <script src="ui.js"></script>
 <style>
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .preview[data-bg="white"] { background-color: #f1f5f9; background-image: none; }
-  .preview[data-bg="black"] { background-color: #000; background-image: none; }
-  .preview[data-bg="game"] { background-image: linear-gradient(135deg, #1b2a1f, #3b2f22 55%, #20283b); background-size: auto; }
-  .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
-  .card .bar { margin-top: 8px; }
-  .chips + .note { margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -26,7 +20,7 @@
 <main>
   <section class="left">
     <div class="preview" id="pv" data-bg="grid"><div id="stage"></div></div>
-    <p class="hint" id="hint">Gerakkan mouse dan klik di mana saja (di dalam game juga): angka di sini bergerak. Atau tekan Putar demo.</p>
+    <p class="hint" id="hint">Gerakkan mouse dan klik di mana saja (di dalam game juga): angka di sini bergerak. Seret di preview untuk memindahkan posisi.</p>
     <div class="bar">
       <button class="primary" id="demo">Putar demo</button><button id="reset">Reset sesi</button>
       <select id="pvbg" aria-label="Latar preview">
@@ -45,7 +39,8 @@
     </div>
     <div class="card"><h2>Cara membaca</h2>
       <p class="note" style="margin-top:0"><b>Kecepatan</b>: seberapa cepat tangan menggerakkan mouse (cm/dtk butuh DPI yang benar). <b>CPS</b>: klik per detik.
-      <b>Tahan klik</b>: lama menahan tombol. <b>Stabilitas</b>: 100% = gerakan lurus/halus, makin turun = makin bolak-balik/goyang (indikator kasar, bukan skor resmi).</p></div>
+      <b>Tahan klik</b>: lama menahan tombol. <b>Stabilitas</b>: 100% = gerakan lurus/halus, makin turun = makin bolak-balik/goyang.
+      <b>Polling Rate</b>: frekuensi laporan mouse mentah (Hz) yang diterima Windows.</p></div>
   </section>
   <section class="right" id="controls"></section>
 </main>
@@ -57,14 +52,15 @@
 <script src="wm.js"></script>
 <script src="metrics.js"></script>
 <script>
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), K = AimKeys;
 let connected = false, source = '';
 const SW = 1920, SH = 1080; let scale = 1;
+const view = new AimMetrics.MetricsView($('stage'), { editable: true }), wm = AimWM.mount($('stage'));
 function layout() {
   scale = $('pv').clientWidth / SW;
   const st = $('stage'); st.style.width = SW + 'px'; st.style.height = SH + 'px'; st.style.transform = `scale(${scale})`;
   $('pv').style.height = (SH * scale) + 'px';
-  if (window.onLayout) window.onLayout();
+  view.place();
 }
 new ResizeObserver(layout).observe($('pv')); layout();
 $('pvbg').onchange = e => { $('pv').dataset.bg = e.target.value; };
@@ -73,18 +69,16 @@ function status() {
   $('status').lastElementChild.textContent = connected ? 'Terhubung · ' + (source === 'rawinput' ? 'perangkat asli' : 'mode simulasi') : 'Menunggu server…';
 }
 $('obsurl').value = location.origin + '/metrics.html';
-const flash = (b, t) => { b.textContent = 'Tersalin'; setTimeout(() => b.textContent = t, 1200); };
-const clip = async (inp, btn, t) => { try { await navigator.clipboard.writeText(inp.value); } catch (_) { inp.select(); document.execCommand('copy'); } flash(btn, t); };
-$('copy').onclick = () => clip($('obsurl'), $('copy'), 'Salin');
-$('copyfile').onclick = () => clip($('obsfile'), $('copyfile'), 'Salin lokasi');
-fetch('/api/status').then(r => r.json()).then(s => { $('ver').textContent = s.version; if (s.obs) $('obsfile').value = s.obs['metrics'] || ''; }).catch(() => {});
-const K = AimKeys, view = new AimMetrics.MetricsView($('stage'), { editable: true }), wm = AimWM.mount($('stage'));
+AimUI.bindCopy('obsurl', 'copy');
+AimUI.bindCopy('obsfile', 'copyfile');
+AimUI.initStatus('metrics');
 let cfgs = {}; const theme = () => AimTheme.merge(cfgs.tconfig);
 let timer; const push = () => { clearTimeout(timer); timer = setTimeout(() => net.send({ t: 'mconfig', config: view.cfg }), 150); };
 const controls = K.buildControls($('controls'), AimMetrics.SCHEMA, () => view.cfg, (k, v) => {
   view.setConfig(Object.assign({}, view.cfg, { [k]: v })); wm.apply(view.cfg); push();
 });
 function apply(c) { view.setConfig(c || {}); controls.sync(); wm.apply(view.cfg); }
+AimUI.bindDragPos($('stage'), () => view, () => scale, () => controls.sync(), () => push());
 const net = AimTrail.connect({
   sub: 'metrics',
   onStatus(ok) { connected = ok; status(); },
@@ -103,6 +97,7 @@ $('demo').onclick = () => {
   demoT = setInterval(() => {
     const now = performance.now(), t = n++ * 0.016;
     view.move(Math.cos(t * 3) * 14 + Math.sin(t * 11) * 6, Math.sin(t * 2.1) * 8 + 5, 16, now);
+    if (n % 15 === 0) view.polling(960 + Math.round(Math.random() * 60), now);
     if (n * 16 > nextClick) { view.buttons(1, now); holdUntil = now + 80 + Math.random() * 260; nextClick += 120 + Math.random() * 380; }
     if (holdUntil && now > holdUntil) { view.buttons(0, now); holdUntil = 0; }
     if (n > 330) { clearInterval(demoT); view.buttons(0, now); }

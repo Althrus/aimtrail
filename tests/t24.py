@@ -1,11 +1,11 @@
 import faulthandler; faulthandler.dump_traceback_later(100, exit=True)
 import os, sys, tempfile, time, types, subprocess, re
 os.environ["PYSTRAY_BACKEND"] = "dummy"
-sys.path.insert(0, "/home/claude/aimtrail")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pystray
 for n in ("_update_title","_update_menu","_update_icon","_show","_hide","notify"): setattr(pystray.Icon, n, lambda self,*a,**k: None)
 import updater as U, app as A, server as S
-from pathlib import Path
 def ok(n, c, x=""): print(("  OK   " if c else "  GAGAL"), n, x)
 d = Path(tempfile.mkdtemp()); p = U.write_helper(d); t = p.read_bytes().decode("ascii")
 ok("skrip: ASCII murni + CRLF", "\r\n" in t and t.count("\n") == t.count("\r\n"))

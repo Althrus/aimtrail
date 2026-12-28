@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>AimTrail — Semua Overlay (All-in-One)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  .layer, canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #dbg { position: fixed; left: 10px; top: 8px; font: 12px/1.4 system-ui, sans-serif; color: #38bdf8; display: none; z-index: 60; }
+</style>
+</head>
+<body>
+<canvas id="glow"></canvas>
+<canvas id="main"></canvas>
+<div id="frame" style="display:none"></div>
+<div class="layer" id="lkeys"></div>
+<div class="layer" id="lmetrics"></div>
+<div class="layer" id="lpad"></div>
+<div class="layer" id="ldir"></div>
+<div class="layer" id="lrecoil"></div>
+<div id="dbg"></div>
+<script src="trail.js"></script>
+<script src="theme.js"></script>
+<script src="anim.js"></script>
+<script src="keys.js"></script>
+<script src="metrics.js"></script>
+<script src="pad.js"></script>
+<script src="dir.js"></script>
+<script src="recoil.js"></script>
+<script src="wm.js"></script>
+<script>
+  // Bisa filter overlay lewat query, mis: /all.html?only=trail,keys,metrics
+  const params = new URLSearchParams(location.search);
+  const onlyRaw = params.get('only');
+  const enabled = new Set(onlyRaw ? onlyRaw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    : ['trail', 'keys', 'metrics', 'pad', 'dir', 'recoil']);
+  const has = k => enabled.has(k);
+
+  const A = AimTrail;
+  A.startHeartbeat();
+  const wm = AimWM.mount(document.body);
+  const dbg = document.getElementById('dbg');
+  const debug = params.has('debug');
+
+  const trail = has('trail') ? new A.AimTrail(document.getElementById('main'), document.getElementById('glow')) : null;
+  const keys = has('keys') ? new AimKeys.KeysView(document.getElementById('lkeys'), { wait: true }) : null;
+  const metrics = has('metrics') ? new AimMetrics.MetricsView(document.getElementById('lmetrics'), { wait: true }) : null;
+  const pad = has('pad') ? new AimPad.PadView(document.getElementById('lpad'), { wait: true }) : null;
+  const dir = has('dir') ? new AimDir.DirView(document.getElementById('ldir'), { wait: true }) : null;
+  const recoil = has('recoil') ? new AimRecoil.RecoilView(document.getElementById('lrecoil'), { wait: true }) : null;
+
+  let raf = 0;
+  function tick(t) { raf = 0; if (trail) { trail.frame(t); if (!trail.idle) raf = requestAnimationFrame(tick); } }
+  function kick() { if (trail && !raf) raf = requestAnimationFrame(tick); }
+  function fit() { if (trail) { trail.resize(innerWidth, innerHeight, window.devicePixelRatio || 1); kick(); } }
+  addEventListener('resize', fit);
+  fit();
+
+  if (metrics) setInterval(() => metrics.tick(performance.now()), 100);
+
+  let up = false, evCount = 0;
+  if (debug) {
+    dbg.style.display = 'block';
+    setInterval(() => {
+      dbg.textContent = (up ? 'AimTrail All-in-One: terhubung' : 'AimTrail All-in-One: menunggu server…') +
+        (trail ? ' | FPS ' + trail.fps : '') + ' | data/dtk ' + evCount * 2;
+      evCount = 0;
+    }, 500);
+  }
+
+  function applyAllTheme(t) {
+    const th = AimTheme.merge(t);
+    if (trail) { trail.setTheme(th); kick(); }
+    if (keys) keys.setTheme(th);
+    if (metrics) metrics.setTheme(th);
+    if (pad) pad.setTheme(th);
+    if (dir) dir.setTheme(th);
+    if (recoil) recoil.setTheme(th);
+  }
+
+  A.connect({
+    sub: 'all', role: 'overlay',
+    onStatus(ok) { up = ok; },
+    onMessage(m) {
+      if (Array.isArray(m)) {
+        const now = performance.now();
+        evCount += m.length;
+        if (trail) { A.handleEvents(trail, m, now); kick(); }
+        if (keys) {
+          for (const e of m) {
+            if (e.t === 'k') keys.key(e.k, !!e.d);
+            else if (e.t === 'b') keys.buttons(e.b);
+            else if (e.t === 'w') keys.wheel(e.v);
+          }
+        }
+        if (metrics) metrics.feed(m, now);
+        if (pad) pad.feed(m);
+        if (dir) dir.feed(m);
+        if (recoil) recoil.feed(m, now);
+        return;
+      }
+      if (m.t === 'hello') {
+        const th = AimTheme.merge(m.tconfig);
+        if (trail) {
+          trail.setTheme(th); trail.setConfig(m.config || {});
+          A.applyBackground(document.body, trail.cfg);
+          A.applyBorder(document.getElementById('frame'), trail.cfg);
+          kick();
+        }
+        if (keys) {
+          keys.theme = th; keys.setConfig(m.kconfig || {}); keys.start();
+          keys.clearInput(); (m.keys || []).forEach(vk => keys.down.add(vk)); keys.buttons(m.mask || 0);
+        }
+        if (metrics) { metrics.setTheme(th); metrics.setConfig(m.mconfig || {}); metrics.start(); metrics.buttons(m.mask || 0, performance.now()); }
+        if (pad) { pad.setTheme(th); pad.setConfig(m.pconfig || {}); pad.start(); pad.setPads(m.pads); }
+        if (dir) { dir.setTheme(th); dir.setConfig(m.dconfig || {}); dir.start(); }
+        if (recoil) { recoil.setTheme(th); recoil.setConfig(m.rconfig || {}); recoil.start(); recoil.buttons(m.mask || 0, performance.now()); }
+        wm.apply((trail && trail.cfg) || (keys && keys.cfg) || (metrics && metrics.cfg) || (pad && pad.cfg) || (dir && dir.cfg) || (recoil && recoil.cfg) || {});
+      } else if (m.t === 'tconfig') {
+        applyAllTheme(m.config);
+      } else if (m.t === 'config' && trail) {
+        trail.setConfig(m.config || {});
+        A.applyBackground(document.body, trail.cfg);
+        A.applyBorder(document.getElementById('frame'), trail.cfg);
+        wm.apply(trail.cfg); kick();
+      } else if (m.t === 'kconfig' && keys) {
+        keys.setConfig(m.config || {});
+        if (!trail) wm.apply(keys.cfg);
+      } else if (m.t === 'mconfig' && metrics) {
+        metrics.setConfig(m.config || {});
+        if (!trail && !keys) wm.apply(metrics.cfg);
+      } else if (m.t === 'pconfig' && pad) {
+        pad.setConfig(m.config || {});
+        if (!trail && !keys && !metrics) wm.apply(pad.cfg);
+      } else if (m.t === 'dconfig' && dir) {
+        dir.setConfig(m.config || {});
+        if (!trail && !keys && !metrics && !pad) wm.apply(dir.cfg);
+      } else if (m.t === 'rconfig' && recoil) {
+        recoil.setConfig(m.config || {});
+        if (!trail && !keys && !metrics && !pad && !dir) wm.apply(recoil.cfg);
+      }
+    }
+  });
+</script>
+</body>
+</html>

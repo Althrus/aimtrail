@@ -1,6 +1,6 @@
 # AimTrail — mouse trail, keyboard/mouse, metrics and controller overlays for live streaming
 
-> **Created by Andromache** · TikTok [@andromache.4k](https://www.tiktok.com/@andromache.4k) · v1.7.0
+> **Created by Andromache** · TikTok [@andromache.4k](https://www.tiktok.com/@andromache.4k) · v1.8.0
 >
 > 🇮🇩 Bahasa Indonesia: [README.md](README.md) · Quick guide: [English PDF](web/AimTrail-Guide.pdf) · [Indonesian PDF](web/Panduan-AimTrail.pdf)
 
@@ -26,14 +26,15 @@ and hide the cursor.
 
 ## Features
 
-- **Mouse trail** with a smooth fading tail while you hold a button (or **always on**, with an on/off switch), optional *dot locked in the center*,
-  glow, head dot, ripple, gradient / rainbow / speed-based colors, border and background
-- **Keyboard + mouse display**: 21 FPS keys by default (1 2 3 4, Q W E R, A S D F G, SHIFT Z C V, TAB, CTRL, ALT, SPACE) plus a mouse
-  (left, right, middle, scroll, thumb buttons). Drag keys to rearrange, add any key, 4 looks (neon, flat, 3D keycap, glass)
-- **Live metrics**: mouse speed, clicks per second, click hold time, aim stability
-- **Mouse direction overlay**: dynamic arrows (chevrons that light up in steps, circular compass, balance bar) showing where and how fast the mouse moves
-- **Controller overlay** (Xbox / XInput): buttons, analog triggers, sticks with a motion trail, Xbox / PlayStation / Nintendo labels
-- **One shared theme** (colors, font, shape) and **enter / exit animations** for all overlays
+- **Mouse trail** with a smooth fading tail while you hold a button (or **always on**), optional *dot locked in the center*,
+  glow, **bright Neon Core**, **Particle Sparks** on click/fast flicks, head dot, ripple, gradient / rainbow / speed-based colors, border and background
+- **Keyboard + mouse display**: 21 FPS keys by default plus mouse, drag to rearrange, **per-key custom colors**, and **game presets (Valorant, CS2, Apex Legends)**
+- **Live metrics**: mouse speed, CPS, click hold time, aim stability, and **live Mouse Polling Rate (Hz)**
+- **Recoil / Spray Pattern Visualizer**: live recoil pull-down radar with crosshair axes, periodic bullet dots, and previous spray ghosts
+- **Mouse direction overlay**: chevron arrows, circular compass, or balance bar showing direction and speed
+- **Controller overlay** (Xbox / XInput): buttons, analog triggers, sticks with motion trail, Xbox / PlayStation / Nintendo labels
+- **All-in-One overlay (`/all.html`)**: display all overlays in a single OBS Browser Source (filterable via `?only=trail,keys,...`)
+- **Shared theme, animations, global hotkeys, Panic Hide, & Active Game Auto-Hide**: customize `Ctrl+Alt+...` hotkeys, auto-hide overlays when alt-tabbed to desktop, **Share Codes** (`AT1`/`AK1`/`TH1`), 1-file **Backup/Restore**, **Drag & Drop** positioning, and **ID / EN** UI switcher
 - **Windows tray app** (`AimTrail.exe`), **automatic updates** from GitHub Releases, **OBS anti-disconnect** local files
 - Light on CPU (≈0% when idle), 60+ FPS rendering, ~60 settings in a web panel with live preview and presets
 - Privacy: only the keys in *your* layout are forwarded; nothing is logged
@@ -51,13 +52,14 @@ and hide the cursor.
 |---|---|---|
 | Mouse trail | `http://localhost:8765/overlay.html` | `/panel.html` |
 | Keyboard + mouse | `http://localhost:8765/keys.html` | `/keys-panel.html` |
-| Live metrics | `http://localhost:8765/metrics.html` | `/metrics-panel.html` |
+| Live metrics (+ Polling Rate Hz) | `http://localhost:8765/metrics.html` | `/metrics-panel.html` |
 | Controller | `http://localhost:8765/pad.html` | `/pad-panel.html` |
 | Mouse direction | `http://localhost:8765/dir.html` | `/dir-panel.html` |
-| Shared theme & animations | — | `/tema.html` |
+| Recoil / Spray Pattern | `http://localhost:8765/recoil.html` | `/recoil-panel.html` |
+| **All-in-One (all overlays)** | `http://localhost:8765/all.html` | `/tema.html` |
+| Shared theme, hotkeys & backup | — | `/tema.html` |
 
-> The panel UI is currently in Indonesian. Key labels: **Selalu aktif** = Always on · **Titik terkunci di tengah** = Dot locked in the center ·
-> **Anti-putus** = Anti-disconnect · **Metrik** = Metrics · **Tema** = Theme · **Pembaruan** = Updates · **Kualitas render** = Render quality.
+> Switch the panel language between **Indonesian (`ID`)** and **English (`EN`)** anytime using the `ID | EN` toggle in the top-right header.
 
 ## How it works
 

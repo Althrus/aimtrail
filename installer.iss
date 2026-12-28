@@ -1,6 +1,6 @@
 ; Inno Setup (https://jrsoftware.org/isinfo.php) — jalankan setelah build.bat
 #define AppName "AimTrail"
-#define AppVersion "1.7.0"
+#define AppVersion "1.8.0"
 #define AppPublisher "Andromache"
 
 [Setup]
